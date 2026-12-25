@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 from typing import Any, Literal
 
+from dotenv import load_dotenv
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
@@ -13,6 +15,8 @@ from src.retrieval.dense import DenseRetriever
 from src.retrieval.hybrid_retriever import HybridRetriever
 from src.retrieval.reranker import CrossEncoderReranker
 from src.retrieval.sparse import SparseRetriever
+
+load_dotenv()
 
 router = APIRouter()
 
@@ -40,13 +44,12 @@ def _get_retriever() -> HybridRetriever:
 
 
 def _get_llm() -> Any:
-    """Lazy-load ChatGroq using settings from .env / config.py."""
+    """Lazy-load ChatGroq from environment / .env."""
     from langchain_groq import ChatGroq
 
-    from src.config import settings
-
+    model_name = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
     return ChatGroq(
-        model=settings.LLM_MODEL,
+        model=model_name,
         temperature=0.0,
     )
 

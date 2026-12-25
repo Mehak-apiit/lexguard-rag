@@ -6,6 +6,7 @@ from typing import Any, Literal
 from src.retrieval.fusion import reciprocal_rank_fusion
 from src.retrieval.reranker import CrossEncoderReranker
 from src.retrieval.sparse import SparseRetriever
+from src.schemas import QueryFilters
 
 RetrievalMode = Literal["baseline", "hybrid", "hybrid_rerank"]
 
@@ -34,6 +35,39 @@ class HybridRetriever:
         self.dense_top_k = dense_top_k
         self.sparse_top_k = sparse_top_k
 
+    def _dense_retrieve(
+        self,
+        query: str,
+        top_k: int,
+        filters: dict[str, Any] | None = None,
+    ) -> tuple[list[dict[str, Any]], float]:
+        """Adapt DenseRetriever.search() output into unified chunk dicts."""
+        query_filters = QueryFilters(**filters) if isinstance(filters, dict) else filters
+        raw_hits, dense_ms = self.dense.search(query, top_k=top_k, filters=query_filters)
+
+        normalized: list[dict[str, Any]] = []
+        for rank, (chunk, score) in enumerate(raw_hits, start=1):
+            normalized.append(
+                {
+                    "chunk_id": chunk.chunk_id,
+                    "text": chunk.text,
+                    "metadata": {
+                        "doc_id": chunk.doc_id,
+                        "doc_title": chunk.doc_title,
+                        "regulator": chunk.regulator,
+                        "section_ref": chunk.section_ref or "N/A",
+                        "parent_heading": chunk.parent_heading,
+                        "page_number": chunk.page_number,
+                        "effective_date": chunk.effective_date,
+                        "status": chunk.status,
+                    },
+                    "score": float(score),
+                    "rank": rank,
+                    "source": "dense",
+                }
+            )
+        return normalized, dense_ms
+
     def retrieve(
         self,
         query: str,
@@ -57,18 +91,16 @@ class HybridRetriever:
         }
 
         if mode == "baseline":
-            t0 = time.perf_counter()
-            results = self.dense.retrieve(query, top_k=top_k, filters=filters)
-            latency_ms["dense_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+            results, dense_ms = self._dense_retrieve(query, top_k=top_k, filters=filters)
+            latency_ms["dense_ms"] = dense_ms
             latency_ms["total_ms"] = round((time.perf_counter() - t_start) * 1000, 2)
             return results, latency_ms
 
         # 1. Dense retrieval
-        t0 = time.perf_counter()
-        dense_hits = self.dense.retrieve(
+        dense_hits, dense_ms = self._dense_retrieve(
             query, top_k=self.dense_top_k, filters=filters
         )
-        latency_ms["dense_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+        latency_ms["dense_ms"] = dense_ms
 
         # 2. Sparse BM25 retrieval
         t0 = time.perf_counter()
