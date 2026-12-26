@@ -4,7 +4,9 @@ import re
 from typing import Any
 
 # Matches [chunk_id] markers while ignoring normal markdown links like [text](url)
-CITATION_PATTERN = re.compile(r"\[([a-zA-Z0-9_\-:.]+)\](?!\()")
+CITATION_PATTERN = re.compile(r"[\[\u3010]\s*([a-zA-Z0-9_:-]+)\s*[\]\u3011]")
+
+
 
 
 def parse_and_validate_citations(

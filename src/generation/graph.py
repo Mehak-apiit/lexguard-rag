@@ -101,13 +101,21 @@ def build_compliance_graph(
             return {"evidence_score": 0.0, "evidence_sufficient": False}
 
         top = chunks[0]
-        # Prefer normalized Cross-Encoder score; fall back gracefully for baseline/hybrid modes
-        score = float(
+        mode = state.get("mode", "hybrid_rerank")
+
+        # Prefer normalized Cross-Encoder score; fall back to RRF score or generic score
+        raw_score = (
             top.get("normalized_score")
             if top.get("normalized_score") is not None
+            else top.get("rrf_score")
+            if top.get("rrf_score") is not None
             else top.get("score", 0.0)
         )
-        sufficient = score >= min_evidence_score
+        score = float(raw_score)
+
+        # RRF scores are on a smaller scale (~0.01-0.03) than cosine/Cross-Encoder scores
+        threshold = 0.015 if mode == "hybrid" else min_evidence_score
+        sufficient = score >= threshold
         return {
             "evidence_score": round(score, 4),
             "evidence_sufficient": sufficient,
