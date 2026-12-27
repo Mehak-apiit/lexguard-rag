@@ -1,0 +1,10 @@
+.venv/
+myvenv/
+__pycache__/
+*.py[cod]
+.env
+.git/
+.gitignore
+ui/node_modules/
+ui/dist/
+tests/
